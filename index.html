@@ -875,6 +875,37 @@
       }
     }
 
+    // ---------- PEMBARUAN OTOMATIS JADWAL & DAFTAR ANGGOTA ----------
+    // Tanpa ini, perangkat petugas baru mengambil data terbaru saat halaman dimuat ulang / setelah logout, sehingga
+    // Surat Tugas yang baru diunggah admin tidak terlihat di perangkat lain selama aplikasi dibiarkan terbuka.
+    const JADWAL_SEGAR_MS = 5 * 60 * 1000;   // pembaruan rutin tiap 5 menit (selama tab terlihat & online)
+    let jadwalTerakhirDimuat = Date.now(), jadwalSedangDimuat = false, konteksShiftTerakhir = '';
+
+    function segarkanJadwalOtomatis(paksa) {
+      if (!isOnline() || jadwalSedangDimuat) return;
+      if (!paksa && Date.now() - jadwalTerakhirDimuat < JADWAL_SEGAR_MS) return;
+      jadwalSedangDimuat = true;
+      jadwalTerakhirDimuat = Date.now();
+      Promise.resolve(loadActiveShiftStatus(true))
+        .catch(function () { /* gagal diam-diam; data lama di perangkat tetap dipakai */ })
+        .then(function () { jadwalSedangDimuat = false; });
+    }
+
+    function pasangPembaruanOtomatis() {
+      // kembali membuka tab/aplikasi, atau internet tersambung lagi
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) segarkanJadwalOtomatis(false); });
+      window.addEventListener('online', function () { segarkanJadwalOtomatis(true); });
+      // tiap 30 dtk: pergantian shift (08.00 / 20.00 WITA) langsung memperbarui regu; selain itu rutin tiap 5 menit
+      setInterval(function () {
+        if (document.hidden) return;
+        const c = clientShiftContext(), k = c.tanggalDinas + '|' + c.shift;
+        const berganti = konteksShiftTerakhir && k !== konteksShiftTerakhir;
+        konteksShiftTerakhir = k;
+        segarkanJadwalOtomatis(!!berganti);
+      }, 30000);
+      konteksShiftTerakhir = (function () { const c = clientShiftContext(); return c.tanggalDinas + '|' + c.shift; })();
+    }
+
     // ---------- INIT APP & JARINGAN ----------
     document.addEventListener('DOMContentLoaded', function () {
       updateWITAClock();
@@ -882,6 +913,7 @@
       document.addEventListener('visibilitychange', updateWITAClock);
       populateBulanAdmin();
       loadActiveShiftStatus();
+      pasangPembaruanOtomatis();
       updateSyncBadge();
 
       initMenuHamburger();
@@ -946,19 +978,21 @@
 
     // ---------- JADWAL, REGU & ANGGOTA (lazy-loading + cache offline) ----------
     let reguOtomatis = '';
-    function loadActiveShiftStatus() {
+    // diam = true: pembaruan latar belakang (tidak menggambar ulang dari cache perangkat lebih dulu).
+    // Mengembalikan Promise (bila online) agar pemanggil tahu kapan selesai.
+    function loadActiveShiftStatus(diam) {
       // Tampilkan dulu dari cache perangkat agar form login langsung terisi, lalu perbarui dari server.
       const adaCache = Object.keys(lsGet(LS.ROSTER, {})).length > 0;
-      if (adaCache) loadShiftStatusOffline();
+      if (adaCache && !diam) loadShiftStatusOffline();
       if (isOnline()) {
-        gasCall('getInitialAppPayload').then(function (res) {
+        return gasCall('getInitialAppPayload').then(function (res) {
           if (!res || !res.success) throw new Error((res && res.message) || 'Payload gagal');
           lsSet(LS.SCHEDULE, res.schedule);
           lsSet(LS.ROSTER, res.roster);
           setShiftSelect(res.shiftInfo.shift);
           // Regu selalu mengikuti jadwal terbaru dari server (pilihan nama tidak direset bila regu sama)
           populateReguDropdown(res.shiftInfo.activeRegu);
-        }).catch(function () { if (!adaCache) loadShiftStatusOffline(); });
+        }).catch(function () { if (!adaCache && !diam) loadShiftStatusOffline(); });
       } else if (!adaCache) {
         loadShiftStatusOffline();
       }
@@ -1766,7 +1800,7 @@
         gasCall('uploadSuratTugasPDF', e.target.result, file.name, bulanTarget, adminToken)
           .then(function (res) {
             if (!adminSessionExpired(res && res.message)) alert(res.message);
-            if (res && res.success) { fileInput.value = ''; loadActiveShiftStatus(); }
+            if (res && res.success) { fileInput.value = ''; jadwalTerakhirDimuat = Date.now(); loadActiveShiftStatus(); }
           })
           .catch(function (err) { alert('Gagal mengunggah: ' + (err.message || err)); })
           .then(function () { btn.disabled = false; btn.innerHTML = label; });

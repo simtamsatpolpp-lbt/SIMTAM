@@ -1031,6 +1031,7 @@
         input.classList.remove('d-none');
         input.value = activeRegu;
         if (!sama) onReguChangeLazy();   // regu berubah -> muat ulang daftar nama
+        else segarkanDaftarNama(activeRegu);   // regu sama, tetapi anggotanya bisa saja berubah (Surat Tugas baru)
         return;
       }
 
@@ -1047,6 +1048,18 @@
       const namaSelect = el('loginNama');
       namaSelect.innerHTML = '<option value="" selected disabled>-- Pilih Regu Terlebih Dahulu --</option>';
       namaSelect.disabled = true;
+    }
+
+    // Daftar nama di form login mengikuti roster terbaru dari server (pilihan nama dipertahankan bila masih ada).
+    function segarkanDaftarNama(regu) {
+      const daftar = lsGet(LS.ROSTER, {})[regu];
+      const sel = el('loginNama');
+      if (!daftar || !sel) return;
+      const sekarang = Array.prototype.slice.call(sel.options).filter(function (o) { return o.value; }).map(function (o) { return o.value; });
+      if (!sel.disabled && sekarang.join('|') === daftar.join('|')) return;   // tidak ada perubahan
+      const dipilih = sel.value;
+      renderNamaDropdown(daftar);
+      if (dipilih && daftar.indexOf(dipilih) >= 0) sel.value = dipilih;
     }
 
     function onReguManualChange() {

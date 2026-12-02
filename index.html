@@ -664,7 +664,7 @@
           <img data-logo alt="Logo SIMTAM" class="app-logo-sm">
           <div>
             <h5 class="fw-bold mb-0 text-white">PANEL ADMIN SIMTAM</h5>
-            <small class="text-warning fs-7">MANAJEMEN SURAT TUGAS</small>
+            <small class="text-warning fs-7">MANAJEMEN SURAT TUGAS & REKAP TAMU</small>
           </div>
         </div>
         <button type="button" class="btn btn-logout" onclick="handleAdminLogout()">
@@ -680,9 +680,14 @@
             <i class="fa-solid fa-file-pdf me-2"></i>Upload Surat Tugas
           </button>
         </li>
+        <li class="nav-item">
+          <button class="nav-link" id="admin-tab-rekap-btn" data-bs-toggle="pill" data-bs-target="#tab-rekap" type="button" onclick="openRekap()">
+            <i class="fa-solid fa-list-check me-2"></i>Daftar Rekap Tamu
+          </button>
+        </li>
       </ul>
 
-      <div class="tab-content">
+      <div class="tab-content" id="adminTabContent">
         <!-- ADMIN TAB: UPLOAD ST -->
         <div class="tab-pane fade show active" id="admin-tab-st">
           <div class="glass-card p-4 p-md-5">
@@ -1777,6 +1782,7 @@
           el('adminPass').value = '';
           bootstrap.Modal.getInstance(el('adminLoginModal')).hide();
           el('loginSection').classList.add('d-none');
+          pasangRekapDiAdmin();
           el('adminDashboardSection').classList.remove('d-none');
         } else {
           alert((res && res.message) || 'Username/Password Admin salah!');
@@ -1788,8 +1794,28 @@
 
     function handleAdminLogout() {
       adminToken = null;
+      // Kembali ke tab pertama admin dulu, lalu kembalikan panel rekap ke menu petugas
+      try { bootstrap.Tab.getOrCreateInstance(document.querySelector('#adminDashboardSection .nav-link')).show(); } catch (e) { /* abaikan */ }
+      kembalikanRekapKePetugas();
       el('adminDashboardSection').classList.add('d-none');
       el('loginSection').classList.remove('d-none');
+    }
+
+    // Menu "Daftar Rekap Tamu" dipakai bersama oleh petugas dan admin: satu panel yang sama dipindahkan
+    // ke panel admin saat admin login, dan dikembalikan ke menu petugas saat admin keluar.
+    let rekapInduk = null;
+    function pasangRekapDiAdmin() {
+      const panel = el('tab-rekap'), tujuan = el('adminTabContent');
+      if (!panel || !tujuan || panel.parentNode === tujuan) return;
+      if (!rekapInduk) rekapInduk = panel.parentNode;
+      panel.classList.remove('active', 'show');
+      tujuan.appendChild(panel);
+    }
+    function kembalikanRekapKePetugas() {
+      const panel = el('tab-rekap');
+      if (!panel || !rekapInduk || panel.parentNode === rekapInduk) return;
+      panel.classList.remove('active', 'show');
+      rekapInduk.appendChild(panel);
     }
 
     // Bila token kedaluwarsa, paksa login ulang
